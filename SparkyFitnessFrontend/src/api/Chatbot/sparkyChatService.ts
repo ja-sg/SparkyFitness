@@ -291,6 +291,54 @@ export const processUserInput = async (
           const { foodName, unit, mealType, quantity, entryDate } =
             foodResponse.metadata;
 
+          // If the model already returned a nutrition estimate, log it
+          // directly instead of forcing a second AI call + manual selection.
+          // The estimate is for the stated quantity, so serving_size/unit
+          // mirror the request, making the logged total equal the estimate.
+          const aiData = parsedResponse.data;
+          const aiCalories = Number(aiData.calories);
+          if (Number.isFinite(aiCalories) && aiCalories > 0) {
+            info(
+              userLoggingLevel,
+              `[${transactionId}] DB miss; logging AI estimate directly.`
+            );
+            const estimatedOption: FoodOption = {
+              name: foodName ?? aiData.food_name ?? 'Unknown Food',
+              calories: aiCalories,
+              protein: Number(aiData.protein) || 0,
+              carbs: Number(aiData.carbs) || 0,
+              fat: Number(aiData.fat) || 0,
+              saturated_fat: aiData.saturated_fat,
+              polyunsaturated_fat: aiData.polyunsaturated_fat,
+              monounsaturated_fat: aiData.monounsaturated_fat,
+              trans_fat: aiData.trans_fat,
+              cholesterol: aiData.cholesterol,
+              sodium: aiData.sodium,
+              potassium: aiData.potassium,
+              dietary_fiber: aiData.dietary_fiber,
+              sugars: aiData.sugars,
+              vitamin_a: aiData.vitamin_a,
+              vitamin_c: aiData.vitamin_c,
+              calcium: aiData.calcium,
+              iron: aiData.iron,
+              serving_size: Number(quantity) || 1,
+              serving_unit: unit ?? 'serving',
+            };
+            return await addFoodOption(
+              0,
+              {
+                foodOptions: [estimatedOption],
+                mealType,
+                quantity,
+                unit,
+                entryDate,
+              },
+              formatDateInUserTimezone,
+              userLoggingLevel,
+              transactionId
+            );
+          }
+
           let foodOptions: FoodOption[] = [];
           let foodOptionsError: string | null = null;
           try {
